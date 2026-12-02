@@ -42,6 +42,33 @@ FORMATS = [
 CLIPS = [("%s, %s" % (f, name), chans, kind, args) for f, args in FORMATS for name, chans, kind in BASE]
 # Clip 16: Dolby Digital EX - the back surround is matrixed in phase into both surrounds, with the EX flag set
 CLIPS.append(("Dolby Digital EX, back surround", [SL, SR], "noise", FORMATS[1][1] + ["-dsur_mode", "0", "-dsurex_mode", "on"]))
+# Clips 17-18: level match - continuous pink noise in the centre at exactly the level the Pro Logic II version of the
+# test streams (same generator as src/audio.c), no spoken label. Clip 19: Dolby Digital sync - 50 ms 1 kHz beep in the
+# centre at the start of every second.
+CLIPS.append(("DTS, level match", [FC], "level", FORMATS[0][1]))
+CLIPS.append(("Dolby Digital, level match", [FC], "level", FORMATS[1][1]))
+CLIPS.append(("Dolby Digital, sync", [FC], "sync", FORMATS[1][1]))
+
+
+def audio_c_pink(n):
+    """Pink noise exactly as src/audio.c makes it (LCG + Paul Kellet filter, * 0.11 * NOISE_GAIN 0.25)."""
+    rng = 0x12345678
+    b = [0.0] * 7
+    out = []
+    for _ in range(n):
+        rng = (rng * 1664525 + 1013904223) & 0xFFFFFFFF
+        hi = rng >> 8
+        white = (hi - 0x800000) / 8388608.0
+        b[0] = 0.99886 * b[0] + white * 0.0555179
+        b[1] = 0.99332 * b[1] + white * 0.0750759
+        b[2] = 0.96900 * b[2] + white * 0.1538520
+        b[3] = 0.86650 * b[3] + white * 0.3104856
+        b[4] = 0.55000 * b[4] + white * 0.5329522
+        b[5] = -0.7616 * b[5] - white * 0.0168980
+        p = b[0] + b[1] + b[2] + b[3] + b[4] + b[5] + b[6] + white * 0.5362
+        b[6] = white * 0.115926
+        out.append(p * 0.11 * 0.25)
+    return out
 
 
 def pink(n, seed):
@@ -87,6 +114,20 @@ def fade(i, n, f=480):
 
 def build_clip(label, chans, kind, codec, tmp, idx):
     pcm = [[0.0] * FRAMES for _ in range(6)]
+    if kind == "level":
+        # Loops seamlessly enough for a level comparison (a short crossfade hides the wrap)
+        pcm[FC] = audio_c_pink(FRAMES)
+        for i in range(480):
+            g = i / 480
+            pcm[FC][i] *= g
+            pcm[FC][FRAMES - 1 - i] *= g
+        return encode(pcm, codec, tmp)
+    if kind == "sync":
+        n = int(0.05 * RATE)
+        for sec in range(FRAMES // RATE):
+            for i in range(n):
+                pcm[FC][sec * RATE + i] = 0.5 * math.sin(2 * math.pi * 1000 * i / RATE) * fade(i, n, 48)
+        return encode(pcm, codec, tmp)
     voice = [v / 32768.0 * 0.7 for v in gen_voices.speak(label, tmp)] if os.environ.get("PIPER_MODEL") else gen_voices.tone(idx)
     if not os.environ.get("PIPER_MODEL"):
         voice = [v / 32768.0 * 0.7 for v in voice]
@@ -119,7 +160,10 @@ def build_clip(label, chans, kind, codec, tmp, idx):
                     break
                 pcm[FC][p + i] += v / 32768.0 * 0.5
             p += len(line) + int(0.4 * RATE)
+    return encode(pcm, codec, tmp)
 
+
+def encode(pcm, codec, tmp):
     raw = os.path.join(tmp, "clip.raw")
     with open(raw, "wb") as f:
         for i in range(FRAMES):

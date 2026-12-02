@@ -32,6 +32,8 @@ struct AudioState
 	float lfe_phase;
 	float current_theta; // angle being played right now (for the display)
 	int playing;
+	int mute; // set by main while a bitstream plays instead (level match test)
+	unsigned int sync_samples; // samples rendered since the sync/level test started streaming
 	// pink noise state, two independent generators (for ambience)
 	unsigned int rng[2];
 	float pk[2][7];

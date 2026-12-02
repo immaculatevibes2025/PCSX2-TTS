@@ -57,6 +57,10 @@ LABELS = [
     "Dolby Digital, dialogue and surround left",
     "Dolby Digital, dialogue and surround right",
     "Dolby Digital EX, back surround",
+    "Sync test, pro logic two",
+    "Sync test, Dolby Digital",
+    "Level match",
+    "Dolby Digital long run",
     # looped "dialogue" for the two-source test (must stay last)
     "This is the dialogue. It should stay in the center speaker, while the noise plays behind you.",
 ]

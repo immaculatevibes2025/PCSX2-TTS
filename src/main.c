@@ -453,6 +453,15 @@ static void LoadModules(void)
 	SifExecModuleBuffer(dtsplay_irx, size_dtsplay_irx, 0, NULL, &ret);
 }
 
+// Frames since the current test was started (sync / level match / long run timing)
+static int test_frames;
+
+static void StartTest(struct AudioState* a, const struct TestDef* t)
+{
+	test_frames = 0;
+	Audio_Start(a, t);
+}
+
 int main(void)
 {
 	LoadModules();
@@ -502,23 +511,23 @@ int main(void)
 		{
 			sel = (sel + NUM_TESTS - 1) % NUM_TESTS;
 			if (audio.playing)
-				Audio_Start(&audio, &g_tests[sel]);
+				StartTest(&audio, &g_tests[sel]);
 		}
 		if (p & (PAD_DOWN | PAD_RIGHT))
 		{
 			sel = (sel + 1) % NUM_TESTS;
 			if (audio.playing)
-				Audio_Start(&audio, &g_tests[sel]);
+				StartTest(&audio, &g_tests[sel]);
 		}
 		if (p & PAD_CROSS)
 		{
 			autoplay = 0;
-			Audio_Start(&audio, &g_tests[sel]);
+			StartTest(&audio, &g_tests[sel]);
 		}
 		if (p & PAD_START)
 		{
 			autoplay = 1;
-			Audio_Start(&audio, &g_tests[sel]);
+			StartTest(&audio, &g_tests[sel]);
 		}
 		if (p & PAD_CIRCLE)
 		{
@@ -558,8 +567,22 @@ int main(void)
 		}
 
 		// DTS tests: the IOP module loops the clip in S/PDIF bitstream mode while the test plays
+		test_frames++;
 		{
-			const int want = (audio.playing && audio.test->kind == KIND_DTS) ? audio.test->clip : -1;
+			int want = -1;
+			if (audio.playing)
+			{
+				const struct TestDef* tt = audio.test;
+				if (tt->kind == KIND_DTS || (tt->kind == KIND_SYNC && tt->clip != 0))
+					want = tt->clip;
+				else if (tt->kind == KIND_LEVEL_MATCH)
+				{
+					// 3 s each: Pro Logic II (streamed PCM), Dolby Digital, DTS
+					const int phase = (test_frames / 180) % 3;
+					audio.mute = (phase != 0);
+					want = (phase == 1) ? DTS_CLIP_LEVEL_DD : (phase == 2) ? DTS_CLIP_LEVEL_DTS : -1;
+				}
+			}
 			Dts_Play(want);
 			dts_frames = want >= 0 ? dts_frames + 1 : 0;
 		}
@@ -572,12 +595,14 @@ int main(void)
 							 (k == KIND_FAST_SWEEP) ? (audio.laps >= 3) :
 							 (k == KIND_LEVELS) ? (audio.bursts_done >= 6) :
 							 (k == KIND_VOICE_SWEEP || k == KIND_VOICE_NOISE) ? (audio.bursts_done >= 1) :
-							 (k == KIND_DTS) ? (dts_frames >= 8 * 60) :
+							 (k == KIND_DTS) ? (dts_frames >= (audio.test->long_run ? 10 * 60 * 60 : 8 * 60)) :
+							 (k == KIND_SYNC) ? (test_frames >= 12 * 60) :
+							 (k == KIND_LEVEL_MATCH) ? (test_frames >= 2 * 3 * 180) :
 													 (audio.bursts_done >= 3);
 			if (done)
 			{
 				sel = (sel + 1) % NUM_TESTS;
-				Audio_Start(&audio, &g_tests[sel]);
+				StartTest(&audio, &g_tests[sel]);
 			}
 		}
 
@@ -602,6 +627,26 @@ int main(void)
 
 		const float rcx = 168, rcy = 186, rr = 100;
 		DrawRoom(rcx, rcy, rr, &audio, frame);
+
+		// Sync tests: flash the room when the beep should be coming out of the speakers
+		if (audio.playing && audio.test->kind == KIND_SYNC)
+		{
+			unsigned int played;
+			if (audio.test->clip == 0)
+			{
+				// streamed PCM: what has been rendered minus what is still queued in audsrv
+				const int queued = audsrv_queued() / 4;
+				played = audio.sync_samples > (unsigned int)queued ? audio.sync_samples - queued : 0;
+			}
+			else
+			{
+				// bitstream clip: loops from the moment it was started, beep at the top of every second
+				const float fps = (gs->Mode == GS_MODE_PAL) ? 50.0f : 59.94f;
+				played = (unsigned int)(dts_frames * (AUDIO_RATE / fps));
+			}
+			if (played % AUDIO_RATE < SYNC_BEEP_SAMPLES)
+				Rect(rcx - rr - 22, rcy - rr - 22, rcx + rr + 22, rcy + rr + 22, COL_TEXT);
+		}
 
 		// Test list (scrolls with the selection)
 		const float lx = 330, ly = 54, row = 18;
@@ -641,6 +686,17 @@ int main(void)
 		{
 			static const char* const lv[3] = {"now 0 dB", "now -20 dB", "now -40 dB"};
 			Text(dx + 110, dy, 0.55f, COL_GREEN, lv[audio.bursts_done % 3]);
+		}
+		if (audio.playing && audio.test == t && t->kind == KIND_LEVEL_MATCH)
+		{
+			static const char* const fmt3[3] = {"now Pro Logic II", "now Dolby Digital", "now DTS"};
+			Text(dx + 110, dy, 0.55f, COL_GREEN, fmt3[(test_frames / 180) % 3]);
+		}
+		if (audio.playing && audio.test == t && t->long_run)
+		{
+			const int sec = (int)(dts_frames / ((gs->Mode == GS_MODE_PAL) ? 50.0f : 59.94f));
+			snprintf(line, sizeof(line), "%02d:%02d / 10:00", sec / 60, sec % 60);
+			Text(dx + 110, dy, 0.55f, COL_GREEN, line);
 		}
 		dy += 15;
 		dy += TextWrap(dx, dy, dw, 0.6f, COL_TEXT, t->expected) + 6;

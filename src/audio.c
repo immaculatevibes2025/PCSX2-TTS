@@ -73,6 +73,8 @@ void Audio_Start(struct AudioState* a, const struct TestDef* test)
 	a->dialogue_pos = 0;
 	a->lfe_phase = 0.0f;
 	a->current_theta = test->theta;
+	a->sync_samples = 0;
+	a->mute = 0;
 	a->playing = 1;
 }
 
@@ -86,7 +88,31 @@ void Audio_Render(struct AudioState* a, short* out, unsigned int frames)
 	for (unsigned int i = 0; i < frames; i++)
 	{
 		float l = 0.0f, r = 0.0f;
-		if (a->playing && a->test->kind != KIND_DTS)
+		if (a->playing && (a->test->kind == KIND_SYNC || a->test->kind == KIND_LEVEL_MATCH))
+		{
+			// No spoken label: the timing / level has to start straight away and stay continuous
+			const struct TestDef* t = a->test;
+			if (t->kind == KIND_SYNC)
+			{
+				if (t->clip == 0) // the Dolby Digital version streams nothing here
+				{
+					const unsigned int p = a->sync_samples % AUDIO_RATE;
+					if (p < SYNC_BEEP_SAMPLES)
+					{
+						const float env = (p < 48) ? p / 48.0f : (p > SYNC_BEEP_SAMPLES - 48) ? (SYNC_BEEP_SAMPLES - p) / 48.0f : 1.0f;
+						const float s = 0.5f * sinf(2.0f * PI * 1000.0f * p / AUDIO_RATE) * env;
+						l = r = 0.70710678f * s;
+					}
+				}
+			}
+			else if (!a->mute)
+			{
+				const float s = Pink(a, 0) * NOISE_GAIN;
+				l = r = 0.70710678f * s;
+			}
+			a->sync_samples++;
+		}
+		else if (a->playing && a->test->kind != KIND_DTS)
 		{
 			const struct TestDef* t = a->test;
 			// The spoken label comes from the test position too (the sweep announces from its start, Front Left;

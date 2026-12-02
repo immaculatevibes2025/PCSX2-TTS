@@ -25,6 +25,8 @@ enum TestKind
 	KIND_LEVELS, // bursts at theta at 0, -20 and -40 dB
 	KIND_VOICE_SWEEP, // 22 kHz ADPCM sine sweep played on an SPU2 voice (shows the interpolation setting)
 	KIND_VOICE_NOISE, // 22 kHz ADPCM white noise played on an SPU2 voice
+	KIND_SYNC, // 1 kHz beep in the centre every second, with a screen flash when it should be heard
+	KIND_LEVEL_MATCH, // continuous centre noise: Pro Logic II (streamed), then Dolby Digital, then DTS, 3 s each
 	KIND_DTS, // discrete 5.1 DTS clip streamed as an S/PDIF bitstream (irx/dtsplay); needs a DTS decoder
 };
 
@@ -37,7 +39,13 @@ struct TestDef
 	enum TestKind kind;
 	int voice; // index into the spoken label table
 	int clip; // KIND_DTS: index into g_dts_clips
+	int long_run; // KIND_DTS: play for 10 minutes with an elapsed-time counter
 };
+
+#define DTS_CLIP_LEVEL_DTS 17
+#define DTS_CLIP_LEVEL_DD 18
+#define DTS_CLIP_SYNC_DD 19
+#define SYNC_BEEP_SAMPLES 2400 // 50 ms
 
 // Bitstream clips: 8 per format (DTS = 0-7, Dolby Digital = 8-15), same order as tools/gen_dts.py
 #define DTS_CLIP_IS_SUB(c) (((c) & 7) == 5)
@@ -92,6 +100,10 @@ static const struct TestDef g_tests[] = {
 	{"DD 5.1: Dialogue + Surround Left", "Shows Dolby Digital 5.1; voice in Center, noise in Surround Left at once", "Dolby Digital 5.1 bitstream, Center + Surround Left", DEG_SL, KIND_DTS, 38, 14},
 	{"DD 5.1: Dialogue + Surround Right", "Shows Dolby Digital 5.1; voice in Center, noise in Surround Right at once", "Dolby Digital 5.1 bitstream, Center + Surround Right", DEG_SR, KIND_DTS, 39, 15},
 	{"DD EX: Back Surround", "Shows Dolby Digital 5.1; both surrounds equally (a 6.1/7.1 receiver plays it from the back)", "Dolby Digital EX bitstream, back surround matrixed into SL + SR", DEG_S, KIND_DTS, 40, 16},
+	{"Sync: Pro Logic II", "Each beep is heard exactly when the screen flashes", "1 kHz beep every second, Center, streamed PCM", DEG_C, KIND_SYNC, 41, 0, 0},
+	{"Sync: Dolby Digital", "Each beep is heard exactly when the screen flashes, same as the Pro Logic II sync test", "Dolby Digital 5.1 bitstream, 1 kHz beep every second, Center", DEG_C, KIND_SYNC, 42, DTS_CLIP_SYNC_DD, 0},
+	{"Level Match: PLII / DD / DTS", "Center noise stays at the same loudness as it switches Pro Logic II > Dolby Digital > DTS", "The same pink noise at the same level in all three formats, 3 s each", DEG_C, KIND_LEVEL_MATCH, 43, 0, 0},
+	{"DD 5.1: Long Run (10 min)", "Shows Dolby Digital 5.1 for 10 minutes with no clicks, gaps or dropouts", "Dolby Digital 5.1 bitstream, Center clip looped for 10 minutes", DEG_C, KIND_DTS, 44, 9, 1},
 };
 
 // Spoken line looped as "dialogue" in the two-source test (index after the test labels)
