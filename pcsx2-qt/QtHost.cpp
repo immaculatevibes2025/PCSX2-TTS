@@ -441,6 +441,7 @@ void EmuThread::destroyVM()
 	m_last_upscale = 0.0f;
 	m_last_volume = 0;
 	m_last_muted = false;
+	m_last_audio_format.clear();
 	m_last_renderer = GSRendererType::Auto;
 	m_last_limiter_mode = LimiterModeType::Nominal;
 	m_was_paused_by_focus_loss = false;
@@ -976,6 +977,17 @@ void Host::OnGameChanged(const std::string& title, const std::string& elf_overri
 		QString::fromStdString(disc_path), QString::fromStdString(disc_serial), disc_crc, current_crc);
 }
 
+// Status bar wording: "Dolby Digital 5.1" -> "DD 5.1", "Dolby Pro Logic II" -> "Pro Logic II"
+static QString ShortAudioFormatName(const std::string& name)
+{
+	QString s = QString::fromStdString(name);
+	if (s.startsWith(QStringLiteral("Dolby Digital")))
+		s.replace(0, 13, QStringLiteral("DD"));
+	else if (s.startsWith(QStringLiteral("Dolby Pro Logic II")))
+		s.replace(0, 18, QStringLiteral("Pro Logic II"));
+	return s;
+}
+
 void EmuThread::updatePerformanceMetrics(bool force)
 {
 	if (!g_main_window)
@@ -1021,6 +1033,7 @@ void EmuThread::updatePerformanceMetrics(bool force)
 	const GSRendererType renderer = GSGetCurrentRenderer(); // Reading from GS thread, therefore racey, but it's just visual.
 	const float upscale = EmuConfig.GS.UpscaleMultiplier;
 	const float speed = std::round(PerformanceMetrics::GetSpeed());
+	const std::string audio_format = SPU2::GetCurrentAudioFormat();
 	const LimiterModeType limiter_mode = VMManager::GetLimiterMode();
 	const float gpu_usage = std::round(PerformanceMetrics::GetGPUUsage());
 	const float gfps = std::round(PerformanceMetrics::GetInternalFPS());
@@ -1030,7 +1043,7 @@ void EmuThread::updatePerformanceMetrics(bool force)
 
 	if (iwidth != m_last_internal_width || iheight != m_last_internal_height || upscale != m_last_upscale ||
 		speed != m_last_speed || gpu_usage != m_last_gpu_usage || gfps != m_last_game_fps || vfps != m_last_video_fps || renderer != m_last_renderer ||
-		volume != m_last_volume || muted != m_last_muted || force)
+		volume != m_last_volume || muted != m_last_muted || audio_format != m_last_audio_format || force)
 	{
 
 		if (volume != m_last_volume || muted != m_last_muted || force)
@@ -1090,6 +1103,13 @@ void EmuThread::updatePerformanceMetrics(bool force)
 			QMetaObject::invokeMethod(g_main_window, "setStatusVPSText", Qt::QueuedConnection,
 				Q_ARG(const QString&, vfps == 0 ? tr("VPS: N/A") : tr("VPS: %1").arg(vfps, 0, 'f', 0)));
 			m_last_video_fps = vfps;
+		}
+
+		if (audio_format != m_last_audio_format || force)
+		{
+			QMetaObject::invokeMethod(g_main_window, "setStatusAudioText", Qt::QueuedConnection,
+				Q_ARG(const QString&, audio_format.empty() ? QString() : tr("Audio: %1").arg(ShortAudioFormatName(audio_format))));
+			m_last_audio_format = audio_format;
 		}
 
 		if (speed != m_last_speed || force)

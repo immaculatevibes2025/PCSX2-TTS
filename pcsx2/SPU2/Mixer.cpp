@@ -11,6 +11,7 @@
 #include <algorithm>
 
 #include "common/Assertions.h"
+#include "common/Console.h"
 
 // LOOP/END sets the ENDX bit and sets NAX to LSA, and the voice is muted if LOOP is not set
 // LOOP seems to only have any effect on the block with LOOP/END set, where it prevents muting the voice
@@ -552,6 +553,90 @@ static __forceinline StereoOut32 MixCore(const uint coreidx, const VoiceMixSet& 
 	return TD + ApplyVolume(RV, thiscore.FxVol);
 }
 
+// Some games stream Dolby Digital / DTS through an SPU2 input without PCSX2 seeing a bypass play mode (for example
+// the Japanese Final Fantasy X FMVs). Outside the bypass modes the core inputs are watched for IEC 61937 preambles
+// (Pa 0xF872, Pb 0x4E1F); once a few bursts are found the stream is sent to the decoder and kept out of the PCM mix.
+// Needs proper testing: only the packings seen in real captures so far are recognised.
+namespace
+{
+	struct BitstreamProbe
+	{
+		enum Packing : u8
+		{
+			NONE,
+			PAIR, // Pa in left, Pb in right (normal S/PDIF word order)
+			LEFT, // Pa, Pb as consecutive left words
+			RIGHT, // Pa, Pb as consecutive right words
+		};
+		u16 prev_l = 0, prev_r = 0;
+		u16 pending = 0;
+		bool have_pending = false;
+		Packing packing = NONE;
+		u32 hits = 0;
+		u32 since_hit = 0;
+		bool latched = false;
+
+		// Returns true while the input is a bitstream (it should then be muted in the mix)
+		bool Process(int core, s16 left, s16 right)
+		{
+			const u16 l = static_cast<u16>(left), r = static_cast<u16>(right);
+			Packing found = NONE;
+			if (l == 0xF872 && r == 0x4E1F)
+				found = PAIR;
+			else if (prev_l == 0xF872 && l == 0x4E1F)
+				found = LEFT;
+			else if (prev_r == 0xF872 && r == 0x4E1F)
+				found = RIGHT;
+			prev_l = l;
+			prev_r = r;
+
+			if (found != NONE)
+			{
+				if (found != packing || since_hit > 48000)
+					hits = 0;
+				packing = found;
+				hits++;
+				since_hit = 0;
+				if (!latched && hits >= 3)
+				{
+					latched = true;
+					Console.WriteLn("SPU2 bitstream: IEC 61937 bursts found on core %d input (%s packing) outside bypass mode.",
+						core, packing == PAIR ? "pair" : packing == LEFT ? "left" : "right");
+				}
+			}
+			else if (++since_hit > 48000 && latched)
+			{
+				latched = false;
+				hits = 0;
+				have_pending = false;
+			}
+
+			if (!latched)
+				return false;
+
+			const int tag = 10 + core; // shows in the log as an unusual play mode
+			if (packing == PAIR)
+				BitstreamDecoder::Feed(left, right, tag);
+			else
+			{
+				const s16 w = (packing == LEFT) ? left : right;
+				if (have_pending)
+				{
+					BitstreamDecoder::Feed(static_cast<s16>(pending), w, tag);
+					have_pending = false;
+				}
+				else
+				{
+					pending = static_cast<u16>(w);
+					have_pending = true;
+				}
+			}
+			return true;
+		}
+	};
+	BitstreamProbe s_probe[2];
+} // namespace
+
 void spu2Mix()
 {
 	// Note: Playmode 4 is SPDIF, which overrides other inputs.
@@ -572,12 +657,20 @@ void spu2Mix()
 	if (PlayMode == 4)
 		BitstreamDecoder::Feed(static_cast<s16>(core0_input.Left), static_cast<s16>(core0_input.Right), PlayMode);
 
+	const StereoOut32 core1_input = (PlayMode & 8) ? StereoOut32::Empty : Cores[1].ReadInput();
+	bool probe_mute[2] = {false, false};
+	if (!(PlayMode & 6))
+	{
+		probe_mute[0] = s_probe[0].Process(0, static_cast<s16>(core0_input.Left), static_cast<s16>(core0_input.Right));
+		probe_mute[1] = s_probe[1].Process(1, static_cast<s16>(core1_input.Left), static_cast<s16>(core1_input.Right));
+	}
+
 	StereoOut32 InputData[2] =
 		{
-			ApplyVolume(core0_input, Cores[0].InpVol),
+			probe_mute[0] ? StereoOut32::Empty : ApplyVolume(core0_input, Cores[0].InpVol),
 
 			// CDDA is on Core 1:
-			(PlayMode & 8) ? StereoOut32::Empty : ApplyVolume(Cores[1].ReadInput(), Cores[1].InpVol)};
+			probe_mute[1] ? StereoOut32::Empty : ApplyVolume(core1_input, Cores[1].InpVol)};
 
 #ifdef PCSX2_DEVBUILD
 	WaveDump::WriteCore(0, CoreSrc_Input, InputData[0]);

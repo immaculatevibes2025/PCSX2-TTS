@@ -8,6 +8,8 @@
 
 #include <memory>
 
+#include <string>
+
 struct Pcsx2Config;
 
 class AudioStream;
@@ -63,6 +65,10 @@ u32 GetConsoleSampleRate();
 /// Tells SPU2 to forward audio packets to GSCapture.
 void SetAudioCaptureActive(bool active);
 bool IsAudioCaptureActive();
+
+/// Name of the audio format playing right now (e.g. "Dolby Digital 5.1", "DTS 4.1", "Dolby Pro Logic II", "Stereo"),
+/// for the status bar. Empty when nothing is running. Safe to call from any thread.
+std::string GetCurrentAudioFormat();
 } // namespace SPU2
 
 void SPU2write(u32 mem, u16 value);

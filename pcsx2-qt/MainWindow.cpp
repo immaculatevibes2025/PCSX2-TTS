@@ -420,6 +420,14 @@ void MainWindow::setupStatusBarWidgets()
 	m_status_fps_widget->setFixedHeight(20);
 	m_status_fps_widget->hide();
 
+	// Current audio format (Stereo / Pro Logic II / DD 5.1 / DTS ...), between Speed and Volume
+	m_status_audio_widget = new QLabel(m_ui.statusBar);
+	m_status_audio_widget->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
+	m_status_audio_widget->setContentsMargins(10, 0, 10, 0);
+	m_status_audio_widget->setAlignment(Qt::AlignCenter);
+	m_status_audio_widget->setFixedHeight(20);
+	m_status_audio_widget->hide();
+
 	m_status_vps_widget = new QLabel(m_ui.statusBar);
 	m_status_vps_widget->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
 	m_status_vps_widget->setContentsMargins(10, 0, 10, 0);
@@ -1263,6 +1271,7 @@ void MainWindow::updateStatusBarWidgetVisibility()
 	Update(m_status_fps_widget, s_vm_valid, 0);
 	Update(m_status_vps_widget, s_vm_valid, 0);
 	Update(m_status_speed_widget, s_vm_valid, 0);
+	Update(m_status_audio_widget, s_vm_valid, 0);
 	Update(m_status_volume_widget, s_vm_valid, 0);
 }
 
@@ -1316,6 +1325,11 @@ void MainWindow::setStatusVPSText(const QString& text)
 void MainWindow::setStatusSpeedText(const QString& text)
 {
 	m_status_speed_widget->setText(text);
+}
+
+void MainWindow::setStatusAudioText(const QString& text)
+{
+	m_status_audio_widget->setText(text);
 }
 
 void MainWindow::updateWindowTitle()
@@ -2628,6 +2642,7 @@ void MainWindow::onVMStopped()
 	m_status_fps_widget->setText(empty_string);
 	m_status_vps_widget->setText(empty_string);
 	m_status_speed_widget->setText(empty_string);
+	m_status_audio_widget->setText(empty_string);
 	m_status_verbose_widget->setText(empty_string);
 
 	updateEmulationActions(false, false, false);

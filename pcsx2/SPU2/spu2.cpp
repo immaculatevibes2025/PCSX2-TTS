@@ -18,6 +18,8 @@
 
 #include "IconsFontAwesome.h"
 
+#include <mutex>
+
 const StereoOut32 StereoOut32::Empty(0, 0);
 
 namespace SPU2
@@ -40,8 +42,25 @@ static std::array<float, AudioStream::CHUNK_SIZE * 2> s_current_chunk;
 // Audio format notifications (Settings > Audio > "Show audio format notifications")
 static std::string s_base_audio_format; // what plays when no Dolby Digital / DTS bitstream is active
 
+// What is playing right now, for the status bar (read from the UI thread)
+static std::mutex s_current_format_mutex;
+static std::string s_current_format;
+
+static void SetCurrentAudioFormat(const std::string& name)
+{
+	std::lock_guard lock(s_current_format_mutex);
+	s_current_format = name;
+}
+
+std::string SPU2::GetCurrentAudioFormat()
+{
+	std::lock_guard lock(s_current_format_mutex);
+	return s_current_format;
+}
+
 static void NotifyAudioFormat(const std::string& name)
 {
+	SetCurrentAudioFormat(name);
 	if (!EmuConfig.SPU2.FormatNotifications || name.empty())
 		return;
 	Host::AddIconOSDMessage("AudioFormatChanged", ICON_FA_VOLUME_HIGH,
@@ -364,6 +383,7 @@ void SPU2::Close()
 
 	s_output_stream.reset();
 	BitstreamDecoder::Reset();
+	SetCurrentAudioFormat(std::string());
 
 #ifdef PCSX2_DEVBUILD
 	WaveDump::Close();

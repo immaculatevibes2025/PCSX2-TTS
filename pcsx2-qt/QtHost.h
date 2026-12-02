@@ -220,6 +220,7 @@ private:
 	float m_last_upscale = 0.0f;
 	u32 m_last_volume = 0;
 	bool m_last_muted = false;
+	std::string m_last_audio_format;
 	GSRendererType m_last_renderer = GSRendererType::Auto;
 	LimiterModeType m_last_limiter_mode = LimiterModeType::Nominal;
 };

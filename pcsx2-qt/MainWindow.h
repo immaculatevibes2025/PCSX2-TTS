@@ -147,6 +147,7 @@ public Q_SLOTS:
 	void setStatusFPSText(const QString& text);
 	void setStatusVPSText(const QString& text);
 	void setStatusSpeedText(const QString& text);
+	void setStatusAudioText(const QString& text);
 
 	void runOnUIThread(const std::function<void()>& func);
 	void requestReset();
@@ -346,6 +347,7 @@ private:
 	QLabel* m_status_fps_widget = nullptr;
 	QLabel* m_status_vps_widget = nullptr;
 	QToolButton* m_status_speed_widget = nullptr;
+	QLabel* m_status_audio_widget = nullptr;
 	QMenu* m_status_speed_menu = nullptr;
 	QLabel* m_status_resolution_widget = nullptr;
 
