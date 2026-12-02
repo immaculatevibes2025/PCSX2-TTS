@@ -601,22 +601,46 @@ __forceinline void spu2Output(StereoOut32 out)
 		s_current_chunk_pos = 0;
 
 		// Decoded Dolby Digital / DTS from the S/PDIF bitstream replaces the (muted) mix while it is playing.
-		// A little is buffered first so the decoder's bursty output (one frame = 512-1536 samples) plays smoothly.
+		//
+		// Latency: playback starts once one codec frame plus one chunk is buffered (the decoder's output arrives a whole
+		// frame at a time), which is the least that plays without gaps and keeps FMV speech in sync with the picture.
+		// Gaps: if the buffer runs dry mid-stream, silence is played on the discrete path instead of falling back to the
+		// PCM mix, so a late burst does not cause a format flip and a re-buffer. Switches fade in over a few ms to
+		// avoid clicks. Needs proper testing with long FMVs.
 		static bool s_discrete_active = false;
 		static std::array<float, AudioStream::CHUNK_SIZE * BitstreamDecoder::NUM_CHANNELS> s_discrete_chunk;
+		static constexpr u32 FADE_FRAMES = 240; // 5 ms
+		static u32 s_fade_pos = FADE_FRAMES;
+		static u64 s_underruns = 0;
 		const u32 avail = BitstreamDecoder::GetAvailableFrames();
-		if (!s_discrete_active && avail >= 2048)
-			s_discrete_active = true;
+		const u32 prebuffer = BitstreamDecoder::GetLastFrameSamples() + AudioStream::CHUNK_SIZE;
 		// Format notifications: announce Dolby Digital / DTS when it starts, and the normal format again once the
 		// bitstream has been gone for half a second (so short gaps between bursts do not flicker).
 		static bool s_discrete_announced = false;
 		static u32 s_discrete_idle_chunks = 0;
 		static constexpr u32 DISCRETE_IDLE_CHUNKS = 24000 / AudioStream::CHUNK_SIZE;
+
+		auto fade_in = [](float* data, u32 channels) {
+			for (u32 i = 0; i < AudioStream::CHUNK_SIZE && s_fade_pos < FADE_FRAMES; i++, s_fade_pos++)
+			{
+				const float g = static_cast<float>(s_fade_pos) / FADE_FRAMES;
+				for (u32 c = 0; c < channels; c++)
+					data[i * channels + c] *= g;
+			}
+		};
+
+		if (!s_discrete_active && avail >= prebuffer)
+		{
+			s_discrete_active = true;
+			s_fade_pos = 0;
+		}
+
 		if (s_discrete_active && BitstreamDecoder::PopFrames(s_discrete_chunk.data(), AudioStream::CHUNK_SIZE))
 		{
+			fade_in(s_discrete_chunk.data(), BitstreamDecoder::NUM_CHANNELS);
 			s_output_stream->WriteChunkDiscrete(s_discrete_chunk.data());
 			s_discrete_idle_chunks = 0;
-			// Announce on start, and again if the stream changes format (e.g. Dolby Digital -> Dolby Digital EX)
+			// Announce on start, and again if the stream changes format (e.g. DTS 5.1 -> DTS 4.1)
 			static std::string s_announced_name;
 			const char* name = BitstreamDecoder::GetFormatName();
 			if (!s_discrete_announced || s_announced_name != name)
@@ -626,9 +650,24 @@ __forceinline void spu2Output(StereoOut32 out)
 				NotifyAudioFormat(s_announced_name);
 			}
 		}
+		else if (s_discrete_active && s_discrete_idle_chunks < DISCRETE_IDLE_CHUNKS)
+		{
+			// Ran dry mid-stream: hold the discrete path with silence while more bursts may still come
+			if (s_discrete_idle_chunks++ == 0 && s_underruns++ < 20)
+				Console.Warning("SPU2 bitstream: decoded audio ran out (gap %llu); playing silence until it catches up.",
+					static_cast<unsigned long long>(s_underruns));
+			s_discrete_chunk.fill(0.0f);
+			s_output_stream->WriteChunkDiscrete(s_discrete_chunk.data());
+			s_fade_pos = 0; // fade back in when audio resumes
+		}
 		else
 		{
-			s_discrete_active = false;
+			if (s_discrete_active)
+			{
+				s_discrete_active = false;
+				s_fade_pos = 0; // fade the normal mix back in
+			}
+			fade_in(s_current_chunk.data(), 2);
 			s_output_stream->WriteChunk(s_current_chunk.data());
 			if (s_discrete_announced && ++s_discrete_idle_chunks >= DISCRETE_IDLE_CHUNKS)
 			{

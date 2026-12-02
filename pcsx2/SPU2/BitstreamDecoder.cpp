@@ -14,6 +14,7 @@
 #include "fmt/format.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -23,6 +24,7 @@ extern "C" {
 #include "libavcodec/version.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/frame.h"
+#include "libavutil/dict.h"
 #include "libavutil/channel_layout.h"
 #include "libavutil/version.h"
 }
@@ -47,7 +49,9 @@ extern "C" {
 	X(av_frame_alloc) \
 	X(av_frame_free) \
 	X(av_frame_unref) \
-	X(av_frame_get_side_data)
+	X(av_frame_get_side_data) \
+	X(av_dict_set) \
+	X(av_dict_free)
 
 #define DECLARE_IMPORT(X) static decltype(X)* bs_##X;
 VISIT_BS_AVCODEC_IMPORTS(DECLARE_IMPORT);
@@ -105,6 +109,12 @@ namespace
 
 		char format_name[32] = {};
 
+		// Receiver behaviour
+		int open_drc = -1; // DRC setting the AC-3 decoder was opened with
+		float dialnorm_gain = 1.0f; // AC-3 dialogue normalisation, from the current frame header
+		u32 last_frame_samples = 1536;
+		u64 overflow_frames = 0;
+
 		// Diagnostics
 		int last_play_mode = -1;
 		u64 words_seen = 0, bursts = 0, decoded_frames = 0, decode_errors = 0;
@@ -154,7 +164,8 @@ namespace
 
 	static bool OpenCodec(Codec codec)
 	{
-		if (s.codec == codec && s.ctx)
+		const int drc = static_cast<int>(EmuConfig.SPU2.BitstreamDRC);
+		if (s.codec == codec && s.ctx && (codec != Codec::AC3 || drc == s.open_drc))
 			return true;
 		if (!LoadFFmpeg())
 			return false;
@@ -169,7 +180,15 @@ namespace
 		s.ctx = bs_avcodec_alloc_context3(dec);
 		s.pkt = bs_av_packet_alloc();
 		s.frame = bs_av_frame_alloc();
-		if (!s.ctx || !s.pkt || !s.frame || bs_avcodec_open2(s.ctx, dec, nullptr) < 0)
+		// Dynamic range compression (AC-3 only): FFmpeg compresses fully by default, but receivers in movie/game
+		// modes usually play the full range, so the default here is off.
+		AVDictionary* opts = nullptr;
+		if (codec == Codec::AC3)
+			bs_av_dict_set(&opts, "drc_scale", drc == 0 ? "0" : drc == 1 ? "0.5" : "1", 0);
+		const int open_result = (s.ctx && s.pkt && s.frame) ? bs_avcodec_open2(s.ctx, dec, &opts) : -1;
+		bs_av_dict_free(&opts);
+		s.open_drc = drc;
+		if (open_result < 0)
 		{
 			Console.Error("SPU2 bitstream: failed to open the %s decoder.", codec == Codec::AC3 ? "AC-3" : "DTS");
 			CloseCodec();
@@ -247,6 +266,8 @@ namespace
 			ids[1] = AV_CH_FRONT_RIGHT;
 		}
 
+		const float gain = (s.codec == Codec::AC3) ? s.dialnorm_gain : 1.0f;
+		s.last_frame_samples = static_cast<u32>(f->nb_samples);
 		for (int i = 0; i < f->nb_samples; i++)
 		{
 			if (s.fifo_frames == FIFO_CAPACITY)
@@ -254,19 +275,49 @@ namespace
 				// Overflow: drop the oldest frame rather than stall the emulator
 				s.fifo_read = (s.fifo_read + 1) % FIFO_CAPACITY;
 				s.fifo_frames--;
+				if (s.overflow_frames++ == 0)
+					Console.Warning("SPU2 bitstream: decoded audio is arriving faster than it plays; dropping samples.");
 			}
 			const u32 w = (s.fifo_read + s.fifo_frames) % FIFO_CAPACITY;
 			float* out = &s.fifo[w * BitstreamDecoder::NUM_CHANNELS];
 			std::fill(out, out + BitstreamDecoder::NUM_CHANNELS, 0.0f);
 			for (int c = 0; c < nch && c < 16; c++)
-				AddChannel(ids[c], Sample(f, c, i), out);
+				AddChannel(ids[c], Sample(f, c, i) * gain, out);
 			s.fifo_frames++;
 		}
 		s.decoded_frames += f->nb_samples;
 	}
 
+	// AC-3 dialogue normalisation, as a receiver applies it: dialnorm -31 dB plays at full level, -27 dB is turned
+	// down 4 dB and so on, so dialogue sits at the same loudness in every stream. FFmpeg does not apply it.
+	static void ReadAC3Dialnorm(const u8* d, int size)
+	{
+		if (!EmuConfig.SPU2.BitstreamDialnorm || size < 8 || d[0] != 0x0B || d[1] != 0x77)
+		{
+			s.dialnorm_gain = 1.0f;
+			return;
+		}
+		// bsi starts at byte 5: bsid(5) bsmod(3) acmod(3) [cmixlev(2)] [surmixlev(2)] [dsurmod(2)] lfeon(1) dialnorm(5)
+		u32 bits = (u32(d[5]) << 24) | (u32(d[6]) << 16) | (u32(d[7]) << 8) | (size > 8 ? d[8] : 0);
+		int pos = 8; // after bsid + bsmod
+		const u32 acmod = (bits >> (32 - pos - 3)) & 7;
+		pos += 3;
+		if ((acmod & 1) && acmod != 1)
+			pos += 2;
+		if (acmod & 4)
+			pos += 2;
+		if (acmod == 2)
+			pos += 2;
+		pos += 1; // lfeon
+		const u32 dialnorm = (bits >> (32 - pos - 5)) & 31;
+		const int atten_db = (dialnorm == 0) ? 0 : 31 - static_cast<int>(dialnorm);
+		s.dialnorm_gain = std::pow(10.0f, -atten_db / 20.0f);
+	}
+
 	static void DecodePacket(const u8* data, int size)
 	{
+		if (s.codec == Codec::AC3)
+			ReadAC3Dialnorm(data, size);
 		if (bs_av_new_packet(s.pkt, size) < 0)
 			return;
 		std::memcpy(s.pkt->data, data, size);
@@ -481,6 +532,11 @@ void BitstreamDecoder::Feed(s16 left, s16 right, int play_mode)
 const char* BitstreamDecoder::GetFormatName()
 {
 	return s.format_name;
+}
+
+u32 BitstreamDecoder::GetLastFrameSamples()
+{
+	return s.last_frame_samples;
 }
 
 u32 BitstreamDecoder::GetAvailableFrames()

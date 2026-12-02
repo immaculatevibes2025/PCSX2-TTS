@@ -1018,6 +1018,8 @@ struct Pcsx2Config
 		u32 FastForwardVolume = 100;
 		bool OutputMuted = false;
 		bool FormatNotifications = false; // pop up a notification when the audio format changes
+		u8 BitstreamDRC = 0; // Dolby Digital dynamic range compression: 0 = off, 1 = light, 2 = full
+		bool BitstreamDialnorm = true; // apply Dolby Digital dialogue normalisation like a receiver
 
 		AudioBackend Backend = DEFAULT_BACKEND;
 		SPU2SyncMode SyncMode = DEFAULT_SYNC_MODE;

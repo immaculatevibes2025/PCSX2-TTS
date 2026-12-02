@@ -24,6 +24,9 @@ namespace BitstreamDecoder
 	// What is being decoded, e.g. "Dolby Digital 5.1" or "DTS 4.0". Empty until the first frame is decoded.
 	const char* GetFormatName();
 
+	// Samples in the most recently decoded codec frame (1536 for AC-3, 512 for most DTS).
+	u32 GetLastFrameSamples();
+
 	// Frames of decoded audio waiting to be played.
 	u32 GetAvailableFrames();
 

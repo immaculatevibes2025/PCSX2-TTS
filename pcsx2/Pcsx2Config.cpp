@@ -1290,6 +1290,12 @@ void Pcsx2Config::SPU2Options::LoadSave(SettingsWrapper& wrap)
 		SettingsWrapEntry(FastForwardVolume);
 		SettingsWrapEntry(OutputMuted);
 		SettingsWrapEntryEx(FormatNotifications, "FormatNotifications");
+		{
+			int drc = BitstreamDRC;
+			drc = wrap.EntryBitfield(CURRENT_SETTINGS_SECTION, "BitstreamDRC", drc, 0);
+			BitstreamDRC = static_cast<u8>(std::clamp(drc, 0, 2));
+		}
+		SettingsWrapEntryEx(BitstreamDialnorm, "BitstreamDialnorm");
 		SettingsWrapParsedEnum(Backend, "Backend", &AudioStream::ParseBackendName, &AudioStream::GetBackendName);
 		SettingsWrapParsedEnum(SyncMode, "SyncMode", &ParseSyncMode, &GetSyncModeName);
 		{
@@ -1315,6 +1321,8 @@ bool Pcsx2Config::SPU2Options::operator==(const SPU2Options& right) const
 		   OpEqu(FastForwardVolume) &&
 		   OpEqu(OutputMuted) &&
 		   OpEqu(FormatNotifications) &&
+		   OpEqu(BitstreamDRC) &&
+		   OpEqu(BitstreamDialnorm) &&
 		   OpEqu(Backend) &&
 		   OpEqu(Interpolation) &&
 		   OpEqu(StreamParameters) &&

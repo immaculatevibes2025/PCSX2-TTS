@@ -158,6 +158,39 @@
         </property>
        </widget>
       </item>
+      <item row="10" column="0">
+       <widget class="QLabel" name="bitstreamDRCLabel">
+        <property name="text">
+         <string>Dolby Digital Compression:</string>
+        </property>
+       </widget>
+      </item>
+      <item row="10" column="1">
+       <widget class="QComboBox" name="bitstreamDRC">
+        <item>
+         <property name="text">
+          <string>Off (Full Dynamic Range)</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Light</string>
+         </property>
+        </item>
+        <item>
+         <property name="text">
+          <string>Full (Night Mode)</string>
+         </property>
+        </item>
+       </widget>
+      </item>
+      <item row="11" column="0" colspan="2">
+       <widget class="QCheckBox" name="bitstreamDialnorm">
+        <property name="text">
+         <string>Apply Dolby Digital Dialogue Normalisation (like a receiver)</string>
+        </property>
+       </widget>
+      </item>
       <item row="7" column="0" colspan="2">
        <widget class="QLabel" name="bufferingLabel">
         <property name="text">

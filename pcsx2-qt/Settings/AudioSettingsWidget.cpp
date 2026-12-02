@@ -49,6 +49,15 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* settings_dialog, QWidge
 		AudioStreamParameters::DEFAULT_EXPANSION_MODE);
 	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.interpolation, "SPU2/Output", "Interpolation", 0);
 	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.formatNotifications, "SPU2/Output", "FormatNotifications", false);
+	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.bitstreamDRC, "SPU2/Output", "BitstreamDRC", 0);
+	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.bitstreamDialnorm, "SPU2/Output", "BitstreamDialnorm", true);
+	dialog()->registerWidgetHelp(m_ui.bitstreamDRC, tr("Dolby Digital Compression"), tr("Off (Full Dynamic Range)"),
+		tr("Dynamic range compression for Dolby Digital FMVs and in-game Dolby Digital. Off plays the full range, like most "
+		   "receivers in movie or game mode. Light and Full (night mode) make loud parts quieter and quiet parts louder. "
+		   "DTS has no compression data, so this does not affect it."));
+	dialog()->registerWidgetHelp(m_ui.bitstreamDialnorm, tr("Apply Dolby Digital Dialogue Normalisation"), tr("Checked"),
+		tr("Turns Dolby Digital streams down by the amount their dialogue level says, as every Dolby receiver does, so "
+		   "FMVs match the loudness a real setup plays them at."));
 	dialog()->registerWidgetHelp(m_ui.formatNotifications, tr("Show Audio Format Notifications"), tr("Unchecked"),
 		tr("Shows a notification when a game starts saying whether its audio is Stereo or Dolby Pro Logic II, and whenever "
 		   "the audio switches to Dolby Digital or DTS (for example during Dolby Digital FMVs or when a game's DTS option is "
