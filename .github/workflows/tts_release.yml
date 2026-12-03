@@ -1,0 +1,49 @@
+name: PCSX2-TTS Release
+
+# Publishes a release from finished build runs: the Windows build plus the optional PS2 surround test program.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. tts-v1)
+        required: true
+      windows_run:
+        description: Run ID of the Windows Builds workflow to release
+        required: true
+      test_run:
+        description: Run ID of the PS2 surround test build
+        required: true
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/tts
+      - name: Download build artifacts
+        run: |
+          mkdir -p dl/win dl/test out
+          gh run download "${{ inputs.windows_run }}" -R "$REPO" -D dl/win --pattern 'PCSX2-windows-Qt-x64-avx2-msvc-sha*'
+          gh run download "${{ inputs.test_run }}" -R "$REPO" -D dl/test
+          ls -R dl | head -50
+      - name: Package
+        run: |
+          win=$(find dl/win -maxdepth 1 -mindepth 1 -type d ! -name '*symbols*' | head -1)
+          (cd "$win" && zip -qr "$GITHUB_WORKSPACE/out/PCSX2-TTS-windows-x64-avx2.zip" .)
+          elf=$(find dl/test -name 'surround-test.elf' | head -1)
+          cp "$elf" out/surround-test.elf
+          readme=$(find dl/test -name 'README*' | head -1)
+          [ -n "$readme" ] && cp "$readme" out/surround-test-README.md || true
+          ls -la out
+      - name: Create release
+        run: |
+          gh release create "${{ inputs.tag }}" -R "$REPO" --target "${{ github.sha }}" \
+            --title "PCSX2-TTS ${{ inputs.tag }}" --notes-file .github/tts/release-notes.md out/*
