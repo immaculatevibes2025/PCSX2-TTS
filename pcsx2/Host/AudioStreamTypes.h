@@ -62,7 +62,7 @@ struct AudioStreamParameters
 	bool dpl2_multiband = DEFAULT_DPL2_MULTIBAND;
 	bool dpl2_stereo_passthrough = false; // not saved: set per game by "Supported Games Only" for stereo games
 
-	static constexpr AudioExpansionMode DEFAULT_EXPANSION_MODE = AudioExpansionMode::Disabled;
+	static constexpr AudioExpansionMode DEFAULT_EXPANSION_MODE = AudioExpansionMode::DolbyProLogicIISupportedGames;
 	static constexpr u16 DEFAULT_BUFFER_MS = 50;
 	static constexpr u16 DEFAULT_OUTPUT_LATENCY_MS = 20;
 	static constexpr bool DEFAULT_OUTPUT_LATENCY_MINIMAL = false;

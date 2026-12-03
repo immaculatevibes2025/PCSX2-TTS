@@ -4,4 +4,4 @@
 - `PCSX2-TTS-windows-x64-avx2.zip`: the emulator (64-bit Windows, CPU with AVX2).
 - `surround-test.elf` *(optional)*: the PS2 surround sound test program. Boot it in PCSX2-TTS or on a real PS2.
 
-**Quick setup:** go to Settings → Audio, set Output to 5.1 Surround, and set Expansion to Dolby Pro Logic II (5.1).
+**Quick setup:** go to Settings → Audio and set Output to 5.1 Surround. Expansion is already set to True Surround Sound (Pro Logic II/DD/DTS), Supported Games Only, and interpolation defaults to the sharper Catmull-Rom.

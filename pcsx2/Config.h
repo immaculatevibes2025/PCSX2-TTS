@@ -978,8 +978,8 @@ struct Pcsx2Config
 			Count
 		};
 
-		// Voice sample interpolation. Gaussian is what the real SPU2 does (and softens the top end); the others
-		// are sharper, Catmull-Rom being what PCSX2 1.6 used by default.
+		// Voice sample interpolation. Gaussian is what the real SPU2 does (and softens the top end). Catmull-Rom is
+		// sharper, and is what PCSX2 1.6 used by default; it is the default in PCSX2-TTS.
 		enum class InterpolationMode : u8
 		{
 			Gaussian,
@@ -1023,7 +1023,7 @@ struct Pcsx2Config
 
 		AudioBackend Backend = DEFAULT_BACKEND;
 		SPU2SyncMode SyncMode = DEFAULT_SYNC_MODE;
-		InterpolationMode Interpolation = InterpolationMode::Gaussian;
+		InterpolationMode Interpolation = InterpolationMode::CatmullRom;
 		AudioStreamParameters StreamParameters;
 
 		std::string DriverName;

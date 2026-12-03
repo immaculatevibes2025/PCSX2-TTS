@@ -34,11 +34,11 @@ PCSX2-TTS is a fork of [PCSX2](https://github.com/PCSX2/pcsx2), the PlayStation 
 ### Display and options
 - **Audio:** item in the status bar, between Speed and Volume. It shows what's playing right now, such as Stereo, Pro Logic II, DD 5.1 or DTS 4.1.
 - Optional **format notifications** (off by default), like a receiver's front-panel display.
-- Selectable SPU2 **interpolation** (Gaussian, Catmull-Rom, Linear).
+- SPU2 **interpolation** (Gaussian, Catmull-Rom, Linear). **Catmull-Rom is the default** here. It sounds sharper and crisper, as in PCSX2 1.6. Gaussian is closer to the real chip but softer.
 
 ## Using it
 1. Download the build from [Releases](../../releases/latest) and extract it.
-2. Open **Settings → Audio**. Set the output to **5.1 Surround** and the expansion mode to **Dolby Pro Logic II (5.1)**, or to **Dolby Pro Logic II (5.1), Supported Games Only**.
+2. Open **Settings → Audio**. Set the output to **5.1 Surround**. The expansion mode is already **True Surround Sound (Pro Logic II/DD/DTS), Supported Games Only**, which is the default. You can pick **True Surround Sound (Pro Logic II/DD/DTS)** instead to apply Pro Logic II to every game.
 3. In the game's own sound options, pick **Pro Logic II / Surround**, or the **Dolby Digital / DTS** option if it has one.
 
 ## PS2 Surround Sound Test (optional download)

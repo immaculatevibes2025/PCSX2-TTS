@@ -200,8 +200,8 @@ static constexpr const std::array s_expansion_mode_display_names = {
 	TRANSLATE_NOOP("AudioStream", "Quadraphonic with LFE"),
 	TRANSLATE_NOOP("AudioStream", "5.1 Surround"),
 	TRANSLATE_NOOP("AudioStream", "7.1 Surround"),
-	TRANSLATE_NOOP("AudioStream", "Dolby Pro Logic II (5.1)"),
-	TRANSLATE_NOOP("AudioStream", "Dolby Pro Logic II (5.1), Supported Games Only"),
+	TRANSLATE_NOOP("AudioStream", "True Surround Sound (Pro Logic II/DD/DTS)"),
+	TRANSLATE_NOOP("AudioStream", "True Surround Sound (Pro Logic II/DD/DTS), Supported Games Only"),
 };
 
 const char* AudioStream::GetExpansionModeName(AudioExpansionMode mode)

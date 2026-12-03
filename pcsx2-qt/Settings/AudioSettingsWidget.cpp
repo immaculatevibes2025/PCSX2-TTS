@@ -47,7 +47,8 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* settings_dialog, QWidge
 	SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.expansionMode, "SPU2/Output", "ExpansionMode",
 		&AudioStream::ParseExpansionMode, &AudioStream::GetExpansionModeName,
 		AudioStreamParameters::DEFAULT_EXPANSION_MODE);
-	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.interpolation, "SPU2/Output", "Interpolation", 0);
+	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.interpolation, "SPU2/Output", "Interpolation",
+		static_cast<int>(Pcsx2Config::SPU2Options::InterpolationMode::CatmullRom));
 	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.formatNotifications, "SPU2/Output", "FormatNotifications", false);
 	SettingWidgetBinder::BindWidgetToIntSetting(sif, m_ui.bitstreamDRC, "SPU2/Output", "BitstreamDRC", 0);
 	SettingWidgetBinder::BindWidgetToBoolSetting(sif, m_ui.bitstreamDialnorm, "SPU2/Output", "BitstreamDialnorm", true);
@@ -62,9 +63,9 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* settings_dialog, QWidge
 		tr("Shows a notification when a game starts saying whether its audio is Stereo or Dolby Pro Logic II, and whenever "
 		   "the audio switches to Dolby Digital or DTS (for example during Dolby Digital FMVs or when a game's DTS option is "
 		   "selected) and back."));
-	dialog()->registerWidgetHelp(m_ui.interpolation, tr("Interpolation"), tr("Gaussian (Accurate to PS2)"),
+	dialog()->registerWidgetHelp(m_ui.interpolation, tr("Interpolation"), tr("Catmull-Rom (Sharper, PCSX2 1.6 default)"),
 		tr("How voice samples are resampled. Gaussian matches the real PS2 sound chip, which softens high frequencies. "
-		   "Catmull-Rom was the default in PCSX2 1.6 and sounds brighter and crisper. "
+		   "Catmull-Rom was the default in PCSX2 1.6 and sounds brighter and crisper. It is the default in PCSX2-TTS. "
 		   "Linear is the cheapest and can sound harsh."));
 	SettingWidgetBinder::BindWidgetToEnumSetting(sif, m_ui.syncMode, "SPU2/Output", "SyncMode",
 		&Pcsx2Config::SPU2Options::ParseSyncMode, &Pcsx2Config::SPU2Options::GetSyncModeName,
@@ -137,7 +138,8 @@ AudioSettingsWidget::AudioSettingsWidget(SettingsWindow* settings_dialog, QWidge
 		tr("Controls the volume of the audio played on the host when fast forwarding."));
 	dialog()->registerWidgetHelp(m_ui.muted, tr("Mute All Sound"), tr("Unchecked"),
 		tr("Prevents the emulator from producing any audible sound."));
-	dialog()->registerWidgetHelp(m_ui.expansionMode, tr("Expansion Mode"), tr("Disabled (Stereo)"),
+	dialog()->registerWidgetHelp(m_ui.expansionMode, tr("Expansion Mode"),
+		tr("True Surround Sound (Pro Logic II/DD/DTS), Supported Games Only"),
 		tr("Determines how audio is expanded from stereo to surround for supported games. This "
 		   "includes games that support Dolby Pro Logic/Pro Logic II.<br><br>"
 		   "Dolby Pro Logic II (5.1) uses a dedicated time-domain matrix decoder modelled on a Pro Logic II receiver "
